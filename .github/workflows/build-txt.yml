@@ -2,11 +2,14 @@ name: build all (txt dns)
 
 # 手动触发：Actions -> 左侧本 workflow -> Run workflow
 # 复用官方 flutter-build.yml，一次产出 macOS dmg / Windows exe / Android apk
+#
+# 注意：调用方必须授予 contents: write，被调 workflow 里的
+# generate-sbom / publish-signed-update-metadata 需要它，否则整份文件校验失败
+# （报 "is requesting 'contents: write', but is only allowed 'contents: read'"）。
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: write-all
 
 jobs:
   build:
