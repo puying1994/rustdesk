@@ -20,7 +20,9 @@ use std::{
 /// 缓存有效期。端口每变一次就要重新解析，不宜过长。
 pub const CACHE_TTL: Duration = Duration::from_secs(60);
 /// 单次查询上限，超过即回退 A 记录，绝不阻塞连接流程。
-const QUERY_TIMEOUT: Duration = Duration::from_millis(1500);
+const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
+/// 建连（含 TLS 握手）单独限时，避免把慢握手算进总预算。
+const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
 
 type Cache = Mutex<HashMap<String, (String, Instant)>>;
 
@@ -94,18 +96,65 @@ pub fn parse_payload(raw: &str, want: &str, default_port: i32) -> Option<String>
     addr
 }
 
+/// 通过 DoH（DNS over HTTPS）取 TXT。
+///
+/// 刻意不用 hickory-resolver：它会拉进 idna → icu_normalizer，而该 crate 最新版
+/// 要求 edition2024，RustDesk 的 CI 用 Cargo 1.75，会直接解析失败。
+/// 这里复用工程里已有的 reqwest + serde_json，不新增任何依赖，Cargo.lock 不变。
+///
+/// 附带三个好处：走 SOCKS5 代理（reqwest 原生支持）、53 端口被封也能用、
+/// 不受本地 DNS 劫持影响。
+/// 复用同一个 Client，保持 TLS 连接池，避免每次查询都重新握手。
+fn http_client() -> Option<&'static reqwest::blocking::Client> {
+    static C: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+    if let Some(c) = C.get() {
+        return Some(c);
+    }
+    let c = reqwest::blocking::Client::builder()
+        .timeout(QUERY_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .ok()?;
+    let _ = C.set(c);
+    C.get()
+}
+
 fn fetch(name: &str, want: &str, default_port: i32) -> Option<String> {
-    use hickory_resolver::Resolver;
-    let resolver = Resolver::from_system_conf().ok()?;
-    let lookup = resolver.txt_lookup(name).ok()?;
-    // hickory 0.24 的 TxtLookup::iter() 直接给出 &TXT，不再包一层 RData
-    for txt in lookup.iter() {
-        let s: String = txt
-            .iter()
-            .map(|d| String::from_utf8_lossy(d).into_owned())
-            .collect();
-        if let Some(v) = parse_payload(&s, want, default_port) {
-            return Some(v);
+    // 依次尝试，任一成功即返回。前两个是国内可达的公共 DoH。
+    const ENDPOINTS: &[&str] = &[
+        "https://dns.alidns.com/resolve",
+        "https://doh.pub/dns-query",
+        "https://cloudflare-dns.com/dns-query",
+    ];
+    let client = http_client()?;
+    for &ep in ENDPOINTS {
+        let Ok(resp) = client
+            .get(ep)
+            .query(&[("name", name), ("type", "TXT")])
+            .header("accept", "application/dns-json")
+            .send()
+        else {
+            continue;
+        };
+        let Ok(v) = resp.json::<serde_json::Value>() else {
+            continue;
+        };
+        let Some(answers) = v.get("Answer").and_then(|a| a.as_array()) else {
+            continue;
+        };
+        for ans in answers {
+            // type 16 = TXT
+            if ans.get("type").and_then(|t| t.as_i64()) != Some(16) {
+                continue;
+            }
+            let Some(data) = ans.get("data").and_then(|d| d.as_str()) else {
+                continue;
+            };
+            // DoH 返回的字符串带外层引号，直接去掉
+            let data = data.trim().trim_matches('"');
+            if let Some(addr) = parse_payload(data, want, default_port) {
+                return Some(addr);
+            }
         }
     }
     None
