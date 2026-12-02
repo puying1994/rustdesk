@@ -217,7 +217,7 @@ pub async fn refresh(addr: &str, default_port: i32, want: &str) -> Option<String
     }
     let name = addr.trim().to_owned();
     let want = want.to_owned();
-    let fresh = tokio::task::spawn_blocking(move || fetch(&name, &want, default_port))
+    let fresh = hbb_common::tokio::task::spawn_blocking(move || fetch(&name, &want, default_port))
         .await
         .ok()
         .flatten();
