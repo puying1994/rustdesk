@@ -1,0 +1,20 @@
+name: runner probe
+on:
+  push:
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  m15:
+    runs-on: macos-15
+    steps:
+      - run: uname -m && sw_vers -productVersion
+  m14:
+    runs-on: macos-14
+    steps:
+      - run: uname -m && sw_vers -productVersion
+  m15intel:
+    runs-on: macos-15-intel
+    steps:
+      - run: uname -m && sw_vers -productVersion
