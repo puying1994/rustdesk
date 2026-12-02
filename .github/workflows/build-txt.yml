@@ -1,0 +1,16 @@
+name: build all (txt dns)
+
+# 手动触发：Actions -> 左侧本 workflow -> Run workflow
+# 复用官方 flutter-build.yml，一次产出 macOS dmg / Windows exe / Android apk
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    with:
+      upload-artifact: true
+      upload-tag: txt

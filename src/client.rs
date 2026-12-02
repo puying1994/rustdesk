@@ -3784,7 +3784,10 @@ impl LoginConfigHandler {
     ) -> Message {
         let my_id = Config::get_id();
         let (my_id, pure_id) = if let Some((id, _, _)) = self.other_server.as_ref() {
-            let server = Config::get_rendezvous_server();
+            let server = crate::dns_txt::effective(
+                &Config::get_rendezvous_server(),
+                RENDEZVOUS_PORT,
+            );
             (format!("{my_id}@{server}"), id.clone())
         } else {
             (my_id, self.id.clone())

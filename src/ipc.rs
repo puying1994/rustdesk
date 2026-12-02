@@ -986,8 +986,15 @@ async fn handle(data: Data, stream: &mut Connection) {
                 } else if name == "rendezvous_server" {
                     value = Some(format!(
                         "{},{}",
-                        Config::get_rendezvous_server(),
-                        Config::get_rendezvous_servers().join(",")
+                        crate::dns_txt::effective(
+                            &Config::get_rendezvous_server(),
+                            hbb_common::config::RENDEZVOUS_PORT
+                        ),
+                        crate::dns_txt::rendezvous_servers_cached(
+                            Config::get_rendezvous_servers(),
+                            hbb_common::config::RENDEZVOUS_PORT,
+                        )
+                        .join(","),
                     ));
                 } else if name == "rendezvous_servers" {
                     value = Some(Config::get_rendezvous_servers().join(","));
@@ -2000,8 +2007,11 @@ pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>) {
         (a, b)
     } else {
         (
-            Config::get_rendezvous_server(),
-            Config::get_rendezvous_servers(),
+            crate::dns_txt::effective(
+                &Config::get_rendezvous_server(),
+                hbb_common::config::RENDEZVOUS_PORT,
+            ),
+            crate::dns_txt::rendezvous_servers_cached(),
         )
     }
 }

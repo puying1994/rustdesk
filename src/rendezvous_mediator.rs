@@ -344,12 +344,23 @@ impl RendezvousMediator {
         loop {
             let timeout = Arc::new(RwLock::new(CONNECT_TIMEOUT));
             let conn_start_time = Instant::now();
+            crate::dns_txt::warm_up(
+                &Config::get_option("custom-rendezvous-server"),
+                &Config::get_option("relay-server"),
+                hbb_common::config::RENDEZVOUS_PORT,
+                hbb_common::config::RELAY_PORT,
+            )
+            .await;
             *SOLVING_PK_MISMATCH.lock().await = "".to_owned();
             if !config::option2bool("stop-service", &Config::get_option("stop-service"))
                 && !crate::platform::installing_service()
             {
                 let mut futs = Vec::new();
-                let servers = Config::get_rendezvous_servers();
+                let servers = crate::dns_txt::rendezvous_servers(
+                    Config::get_rendezvous_servers(),
+                    hbb_common::config::RENDEZVOUS_PORT,
+                )
+                .await;
                 SHOULD_EXIT.store(false, Ordering::SeqCst);
                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
                 for host in servers.clone() {
@@ -1365,7 +1376,10 @@ impl RendezvousMediator {
     }
 
     fn get_relay_server(&self, provided_by_rendezvous_server: String) -> String {
-        let mut relay_server = Config::get_option("relay-server");
+        let mut relay_server = crate::dns_txt::effective(
+            &Config::get_option("relay-server"),
+            hbb_common::config::RELAY_PORT,
+        );
         if relay_server.is_empty() {
             relay_server = provided_by_rendezvous_server;
         }

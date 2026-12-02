@@ -738,7 +738,7 @@ pub fn test_nat_type() {
 async fn test_nat_type_() -> ResultType<bool> {
     log::info!("Testing nat ...");
     let start = std::time::Instant::now();
-    let server1 = Config::get_rendezvous_server();
+    let server1 = crate::dns_txt::effective(&Config::get_rendezvous_server(), RENDEZVOUS_PORT);
     let server2 = crate::increase_port(&server1, -1);
     let mut msg_out = RendezvousMessage::new();
     let serial = Config::get_serial();
@@ -1285,6 +1285,7 @@ pub fn get_api_server(api: String, custom: String) -> String {
 }
 
 fn get_api_server_(api: String, custom: String) -> String {
+    let custom = crate::dns_txt::effective(&custom, config::RENDEZVOUS_PORT);
     #[cfg(windows)]
     if let Ok(lic) = crate::platform::windows::get_license_from_exe_name() {
         if !lic.api.is_empty() {
@@ -1453,7 +1454,10 @@ fn tcp_proxy_log_target(url: &str) -> String {
 
 #[inline]
 fn get_tcp_proxy_addr() -> String {
-    check_port(Config::get_rendezvous_server(), RENDEZVOUS_PORT)
+    check_port(
+        &crate::dns_txt::effective(&Config::get_rendezvous_server(), RENDEZVOUS_PORT),
+        RENDEZVOUS_PORT,
+    )
 }
 
 /// Send an HTTP request via the rendezvous server's TCP proxy using protobuf.

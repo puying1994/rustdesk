@@ -364,6 +364,12 @@ pub fn get_options() -> String {
 
 #[inline]
 pub fn test_if_valid_server(host: String, test_with_proxy: bool) -> String {
+    let host = crate::dns_txt::resolve_blocking(
+        &host,
+        hbb_common::config::RENDEZVOUS_PORT,
+        "id",
+    )
+    .unwrap_or(host);
     hbb_common::socket_client::test_if_valid_server(&host, test_with_proxy)
 }
 
