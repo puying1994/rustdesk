@@ -2011,7 +2011,10 @@ pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>) {
                 &Config::get_rendezvous_server(),
                 hbb_common::config::RENDEZVOUS_PORT,
             ),
-            crate::dns_txt::rendezvous_servers_cached(),
+            crate::dns_txt::rendezvous_servers_cached(
+                Config::get_rendezvous_servers(),
+                hbb_common::config::RENDEZVOUS_PORT,
+            ),
         )
     }
 }
